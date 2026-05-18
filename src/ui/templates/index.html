@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Velocitext - AI Autocomplete</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            padding: 2rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0;
+        }
+
+        p.subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            margin-top: 0.5rem;
+        }
+
+        .editor-container {
+            background-color: var(--card-bg);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+
+        .editor-wrapper {
+            position: relative;
+            min-height: 200px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 200px;
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            font-size: 1.2rem;
+            font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+            z-index: 2;
+            position: relative;
+            padding: 0;
+        }
+
+        .suggestion-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: var(--text-secondary);
+            font-size: 1.2rem;
+            font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+            line-height: 1.6;
+            z-index: 1;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+            opacity: 0.5;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 1.5rem;
+            padding-top: 1rem;
+            border-top: 1px solid #334155;
+        }
+
+        .status {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .btn {
+            background-color: var(--accent);
+            color: #0f172a;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn:hover {
+            background-color: var(--accent-hover);
+        }
+
+        /* Loading animation */
+        .loader {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid var(--text-secondary);
+            border-radius: 50%;
+            border-top-color: var(--accent);
+            animation: spin 1s ease-in-out infinite;
+            margin-left: 0.5rem;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .loader.active {
+            opacity: 1;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Velocitext</h1>
+            <p class="subtitle">Lightning-fast AI Autocomplete running locally</p>
+        </header>
+
+        <div class="editor-container">
+            <div class="editor-wrapper">
+                <div id="suggestion-overlay" class="suggestion-overlay"></div>
+                <textarea id="editor" placeholder="Start typing..." spellcheck="false"></textarea>
+            </div>
+            
+            <div class="controls">
+                <div class="status">
+                    Status: <span id="status-text">Ready</span>
+                    <div id="loader" class="loader"></div>
+                </div>
+                <button id="trigger-btn" class="btn">Tab to Complete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const editor = document.getElementById('editor');
+        const overlay = document.getElementById('suggestion-overlay');
+        const statusText = document.getElementById('status-text');
+        const loader = document.getElementById('loader');
+        
+        let typingTimer;
+        let currentSuggestion = '';
+        
+        // Sync overlay scroll with textarea
+        editor.addEventListener('scroll', () => {
+            overlay.scrollTop = editor.scrollTop;
+        });
+
+        editor.addEventListener('input', () => {
+            currentSuggestion = '';
+            overlay.textContent = editor.value; // Clear suggestion visual
+            
+            clearTimeout(typingTimer);
+            statusText.textContent = 'Typing...';
+            
+            if (editor.value.trim().length > 0) {
+                typingTimer = setTimeout(fetchSuggestion, 500); // Debounce 500ms
+            } else {
+                statusText.textContent = 'Ready';
+            }
+        });
+
+        editor.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab' && currentSuggestion) {
+                e.preventDefault();
+                const startPos = editor.selectionStart;
+                const endPos = editor.selectionEnd;
+                
+                // Insert suggestion
+                editor.value += currentSuggestion;
+                
+                // Reset
+                currentSuggestion = '';
+                overlay.textContent = editor.value;
+                statusText.textContent = 'Ready';
+            }
+        });
+
+        async function fetchSuggestion() {
+            const text = editor.value;
+            if (!text) return;
+
+            statusText.textContent = 'Generating...';
+            loader.classList.add('active');
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        text: text,
+                        max_new_tokens: 5, // Keep it short for autocomplete feel
+                        temperature: 0.7
+                    }),
+                });
+
+                const data = await response.json();
+                
+                if (data.completion) {
+                    currentSuggestion = data.completion;
+                    // Display suggestion in overlay
+                    // We need to replicate the text exactly + suggestion
+                    overlay.textContent = text + currentSuggestion;
+                    statusText.textContent = 'Press Tab to accept';
+                } else {
+                    statusText.textContent = 'No suggestion';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                statusText.textContent = 'Error';
+            } finally {
+                loader.classList.remove('active');
+            }
+        }
+    </script>
+</body>
+</html>

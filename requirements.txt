@@ -1,0 +1,9 @@
+torch
+numpy
+tqdm
+requests
+beautifulsoup4
+tiktoken
+fastapi
+uvicorn
+jinja2
